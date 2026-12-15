@@ -2,10 +2,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-const FEATURES = [
-  ["🔒", "Aman dan adil", "Soal dan pilihan diacak untuk setiap siswa."],
-  ["⏱️", "Waktu dari server", "Timer tidak bisa diakali dari perangkat."],
-  ["🛡️", "Pengawasan otomatis", "Pindah tab dan aktivitas mencurigakan tercatat."],
+const NOTES = [
+  "Urutan soal dan pilihan jawaban berbeda untuk setiap siswa.",
+  "Sisa waktu dihitung oleh server, bukan oleh jam di perangkatmu.",
+  "Jawaban tersimpan setiap kali kamu memilih, jadi aman jika koneksi putus.",
 ];
 
 export default function Masuk() {
@@ -25,35 +25,31 @@ export default function Masuk() {
   }
 
   return (
-    <main className="auth">
-      <section className="auth-hero">
-        <div className="brand"><div className="logo">✎</div>Ulangan Online</div>
-        <div style={{ position: "relative", zIndex: 1 }}>
-          <h1>Ujian online yang jujur, rapi, dan terpantau.</h1>
-          <p>Kerjakan ulangan dengan tenang. Jawaban tersimpan otomatis setiap kali kamu memilih.</p>
-          <div className="feat">
-            {FEATURES.map(([ic, t, d]) => <div key={t}><div className="ic">{ic}</div><div><b>{t}</b><span>{d}</span></div></div>)}
-          </div>
+    <main className="entry">
+      <div className="entry-intro">
+        <div className="headline">
+          <div className="mark"><i>U</i>Ulangan Online</div>
+          <h1 className="mt24">Kerjakan ulangan dengan tenang.</h1>
+          <p className="lead">Masukkan kode dari gurumu untuk mulai. Ujian berjalan dalam layar penuh dan diawasi otomatis.</p>
         </div>
-        <div className="small" style={{ opacity: 0.7, position: "relative", zIndex: 1 }}>© {new Date().getFullYear()} Ulangan Online</div>
-      </section>
-      <section className="auth-form">
-        <div className="card">
-          <h1>Masuk ujian</h1>
-          <p className="muted" style={{ marginTop: 0 }}>Masukkan kode ujian dari guru, lalu nama dan NIS kamu.</p>
-          <form onSubmit={submit}>
-            <label className="lbl">Kode ujian</label>
-            <input className="code-input" value={f.code} onChange={set("code")} maxLength={8} autoCapitalize="characters" autoComplete="off" placeholder="XXXXXX" required />
-            <label className="lbl">Nama lengkap</label>
-            <input value={f.name} onChange={set("name")} autoComplete="off" placeholder="cth. Budi Santoso" required />
-            <label className="lbl">NIS</label>
-            <input value={f.nis} onChange={set("nis")} autoComplete="off" inputMode="numeric" placeholder="Nomor induk siswa" required />
-            {error && <div className="error">{error}</div>}
-            <button className="btn pri lg block" disabled={busy} style={{ marginTop: 22 }}>{busy ? "Memproses..." : "Masuk ujian →"}</button>
-          </form>
-          <p className="muted small center" style={{ marginTop: 20, marginBottom: 0 }}>Guru? <a href="/guru">Masuk ke panel guru</a></p>
-        </div>
-      </section>
+        <ol className="notes">
+          {NOTES.map((n, i) => <li key={i}><span>0{i + 1}</span>{n}</li>)}
+        </ol>
+      </div>
+      <div className="entry-form card">
+        <h2>Masuk ujian</h2>
+        <form onSubmit={submit}>
+          <label className="lbl" htmlFor="code">Kode ujian</label>
+          <input id="code" className="code-in" value={f.code} onChange={set("code")} maxLength={8} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder="······" required />
+          <label className="lbl" htmlFor="name">Nama lengkap</label>
+          <input id="name" value={f.name} onChange={set("name")} autoComplete="off" required />
+          <label className="lbl" htmlFor="nis">NIS</label>
+          <input id="nis" value={f.nis} onChange={set("nis")} autoComplete="off" inputMode="numeric" required />
+          {error && <div className="alert">{error}</div>}
+          <button className="btn pri block mt24" disabled={busy}>{busy ? "Memeriksa..." : "Masuk"}</button>
+        </form>
+        <p className="small muted mt16">Guru? <a href="/guru">Buka panel guru</a></p>
+      </div>
     </main>
   );
 }

@@ -36,6 +36,7 @@ export default function Ujian() {
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [result, setResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
+  const [ragu, setRagu] = useState({});
   const cid = useRef(null);
   const offset = useRef(0);
   const lastViol = useRef(0);
@@ -75,6 +76,7 @@ export default function Ujian() {
       offset.current = d.serverNow - Date.now();
       if (d.status === "submitted") return finish(d);
       setAnswers(d.answers || {});
+      try { setRagu(JSON.parse(localStorage.getItem("ragu_" + d.nis + "_" + d.title) || "{}")); } catch {}
       setViol(d.violations || 0);
       setPhase("intro");
     })();
@@ -169,6 +171,7 @@ export default function Ujian() {
   // Timer (berdasarkan jam server)
   useEffect(() => {
     if (phase !== "exam" || !data) return;
+    setRemaining(Math.max(0, data.deadline - (Date.now() + offset.current)));
     const t = setInterval(() => {
       const left = data.deadline - (Date.now() + offset.current);
       setRemaining(Math.max(0, left));
@@ -194,81 +197,153 @@ export default function Ujian() {
     }
   }
 
-  if (phase === "loading") return <main className="wrap"><p>Memuat ujian...</p></main>;
-  if (phase === "error") return <main className="wrap"><div className="card"><h2>Tidak bisa membuka ujian</h2><p className="error">{errorMsg}</p><a href="/">Kembali ke halaman masuk</a></div></main>;
-  if (phase === "locked") return <main className="wrap"><div className="card"><h2>Ujian dibuka di tab atau perangkat lain</h2><p>Halaman ini dikunci dan kejadian ini sudah dicatat sebagai pelanggaran. Lanjutkan di satu tab saja.</p><button onClick={() => location.reload()}>Lanjutkan di tab ini</button></div></main>;
+  function toggleRagu(qid) {
+    const n = { ...ragu, [qid]: !ragu[qid] };
+    setRagu(n);
+    try { localStorage.setItem("ragu_" + data.nis + "_" + data.title, JSON.stringify(n)); } catch {}
+  }
+
+  if (phase === "loading") return <div className="center-page"><p className="muted">Memuat ujian...</p></div>;
+  if (phase === "error") return (
+    <div className="center-page"><div className="card center">
+      <div className="modal" style={{ boxShadow: "none", padding: 0 }}><div className="big" style={{ background: "var(--bad-soft)" }}>⚠️</div></div>
+      <h2>Tidak bisa membuka ujian</h2><p className="muted">{errorMsg}</p>
+      <a className="btn pri" href="/">Kembali ke halaman masuk</a>
+    </div></div>
+  );
+  if (phase === "locked") return (
+    <div className="center-page"><div className="card center">
+      <div className="modal" style={{ boxShadow: "none", padding: 0 }}><div className="big" style={{ background: "var(--warn-soft)" }}>🔒</div></div>
+      <h2>Ujian dibuka di tab atau perangkat lain</h2>
+      <p className="muted">Halaman ini dikunci dan kejadian ini sudah dicatat sebagai pelanggaran. Lanjutkan ujian hanya di satu tab.</p>
+      <button className="btn pri" onClick={() => location.reload()}>Lanjutkan di tab ini</button>
+    </div></div>
+  );
   if (phase === "done") {
     const r = result?.result;
-    return <main className="wrap"><div className="card"><h1>Ujian selesai</h1><p>Jawaban kamu sudah tersimpan dan dikirim ke guru.</p>
-      {result?.reason && <p className="muted">Keterangan: {result.reason}</p>}
-      {r && <p style={{ fontSize: "1.4rem" }}>Nilai: <b>{r.score}</b> <span className="muted">({r.correct} benar dari {r.total} soal)</span></p>}
-      <p className="muted">Kamu boleh menutup halaman ini.</p></div></main>;
+    const pct = r ? Math.max(0, Math.min(100, r.score)) : 100;
+    const color = !r ? "var(--ok)" : pct >= 75 ? "var(--ok)" : pct >= 50 ? "var(--warn)" : "var(--bad)";
+    return (
+      <div className="center-page"><div className="card center">
+        {r ? (
+          <div className="score-ring" style={{ background: `conic-gradient(${color} ${pct * 3.6}deg, var(--soft) 0)` }}><div style={{ color }}>{r.score}</div></div>
+        ) : (
+          <div className="modal" style={{ boxShadow: "none", padding: 0 }}><div className="big" style={{ background: "var(--ok-soft)" }}>✓</div></div>
+        )}
+        <h1>Ujian selesai</h1>
+        <p className="muted">Jawaban kamu sudah tersimpan dan terkirim ke guru.</p>
+        {r && <p><b>{r.correct}</b> benar dari <b>{r.total}</b> soal</p>}
+        {result?.reason && <span className="badge">{result.reason}</span>}
+        <p className="muted small" style={{ marginTop: 20 }}>Kamu boleh menutup halaman ini.</p>
+      </div></div>
+    );
   }
 
   const qs = data.questions;
   if (phase === "intro") {
     return (
-      <main className="wrap"><div className="card">
-        <h1>{data.title}</h1>
-        <p>Peserta: <b>{data.name}</b> ({data.nis})</p>
-        <p>Jumlah soal: {qs.length}. Sisa waktu dihitung sejak kamu masuk.</p>
-        <h2>Aturan ujian</h2>
-        <ul>
-          <li>Ujian berjalan dalam <b>layar penuh</b>. Jangan keluar dari layar penuh.</li>
-          <li>Jangan pindah tab, membuka aplikasi lain, atau membuka ujian di tab/perangkat lain.</li>
-          <li>Copy, paste, klik kanan, print, dan screenshot diblokir dan dicatat.</li>
-          <li>Setiap pelanggaran dicatat dan dilaporkan ke guru.{data.maxViolations > 0 && <> Setelah <b>{data.maxViolations} pelanggaran</b>, ujian otomatis dikumpulkan.</>}</li>
-          <li>Jawaban tersimpan otomatis setiap kali kamu memilih.</li>
+      <div className="center-page"><div className="card" style={{ maxWidth: 640 }}>
+        <span className="badge pri">Siap mengerjakan</span>
+        <h1 style={{ marginTop: 12 }}>{data.title}</h1>
+        <p className="muted" style={{ marginTop: 0 }}>Peserta: <b style={{ color: "var(--ink)" }}>{data.name}</b> · NIS {data.nis}</p>
+        <div className="info-grid">
+          <div><b>{qs.length}</b><span className="muted small">Soal</span></div>
+          <div><b>{Math.max(0, Math.round((data.deadline - (Date.now() + offset.current)) / 60000))}</b><span className="muted small">Menit tersisa</span></div>
+          <div><b>{data.maxViolations || "∞"}</b><span className="muted small">Batas pelanggaran</span></div>
+        </div>
+        <h3>Aturan ujian</h3>
+        <ul className="rules">
+          <li><span>🖥️</span><span>Ujian berjalan dalam <b>layar penuh</b>. Jangan keluar dari layar penuh.</span></li>
+          <li><span>🚫</span><span>Jangan pindah tab, membuka aplikasi lain, atau membuka ujian di perangkat lain.</span></li>
+          <li><span>📋</span><span>Copy, paste, klik kanan, print, dan screenshot diblokir dan dicatat.</span></li>
+          <li><span>⚠️</span><span>Setiap pelanggaran dilaporkan ke guru.{data.maxViolations > 0 && <> Setelah <b>{data.maxViolations} pelanggaran</b>, ujian otomatis dikumpulkan.</>}</span></li>
+          <li><span>💾</span><span>Jawaban tersimpan otomatis. Tandai <b>Ragu-ragu</b> untuk soal yang ingin kamu cek lagi.</span></li>
         </ul>
-        {viol > 0 && <p className="badge warn">Pelanggaran tercatat sejauh ini: {viol}</p>}
-        <div style={{ marginTop: 16 }}><button className="pri" onClick={start}>Saya mengerti, mulai ujian</button></div>
-      </div></main>
+        {viol > 0 && <div className="error">Pelanggaran tercatat sejauh ini: {viol}</div>}
+        <button className="btn pri lg block" style={{ marginTop: 16 }} onClick={start}>Saya mengerti, mulai ujian</button>
+      </div></div>
     );
   }
 
   const q = qs[cur];
-  const answered = Object.keys(answers).filter((k) => answers[k] !== undefined).length;
+  const answered = qs.filter((x) => answers[x.id] !== undefined).length;
+  const raguCount = qs.filter((x) => ragu[x.id]).length;
   const mm = remaining == null ? "--:--" : `${String(Math.floor(remaining / 60000)).padStart(2, "0")}:${String(Math.floor((remaining % 60000) / 1000)).padStart(2, "0")}`;
-  const marks = Array.from({ length: 40 }, (_, i) => <span key={i}>{data.name} · {data.nis}</span>);
+  const marks = Array.from({ length: 60 }, (_, i) => <span key={i}>{data.name} · {data.nis}</span>);
 
   return (
     <div className="exam">
       <div className="watermark" aria-hidden>{marks}</div>
-      <div className="topbar">
-        <div><b>{data.title}</b><div className="muted">{data.name} · {answered}/{qs.length} terjawab</div></div>
-        <div style={{ textAlign: "right" }}>
-          <div className={"timer" + (remaining != null && remaining < 60000 ? " low" : "")}>{mm}</div>
-          <span className={"badge " + (viol ? "bad" : "ok")}>Pelanggaran: {viol}{data.maxViolations ? "/" + data.maxViolations : ""}</span>
+      <header className="topbar">
+        <div className="topbar-in">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{data.title}</div>
+            <div className="muted small">{data.name} · {answered}/{qs.length} terjawab</div>
+          </div>
+          <div className="row" style={{ flex: "none" }}>
+            <span className={"badge " + (viol ? "bad" : "ok")}><span className="dot" />{viol ? `${viol}${data.maxViolations ? "/" + data.maxViolations : ""} pelanggaran` : "Aman"}</span>
+            <div className={"timer" + (remaining != null && remaining < 60000 ? " low" : "")}>⏱ {mm}</div>
+          </div>
         </div>
-      </div>
-      <main className="wrap">
-        <div className="card">
-          <div className="muted">Soal {cur + 1} dari {qs.length}</div>
+        <div className="progress"><div style={{ width: `${(answered / qs.length) * 100}%` }} /></div>
+      </header>
+      <div className="exam-grid">
+        <section className="card">
+          <div className="qhead">
+            <div className="qnum"><b>{cur + 1}</b> dari {qs.length} soal</div>
+            {ragu[q.id] && <span className="badge warn">Ragu-ragu</span>}
+          </div>
           <div className="q">{q.text}</div>
           {q.options.map((o, i) => (
             <div key={i} className={"opt" + (answers[q.id] === i ? " sel" : "")} onClick={() => choose(q.id, i)}>
-              <b>{LETTERS[i]}.</b><span>{o}</span>
+              <span className="let">{LETTERS[i]}</span><span>{o}</span>
             </div>
           ))}
-          <div className="row" style={{ marginTop: 16 }}>
-            <button disabled={cur === 0} onClick={() => setCur(cur - 1)}>← Sebelumnya</button>
-            {cur < qs.length - 1 ? <button className="pri" onClick={() => setCur(cur + 1)}>Berikutnya →</button> : <button className="pri" onClick={() => setConfirmSubmit(true)}>Kumpulkan</button>}
+          <div className="qfoot">
+            <button className="btn" disabled={cur === 0} onClick={() => setCur(cur - 1)}>← Sebelumnya</button>
+            <button className={"btn " + (ragu[q.id] ? "warn" : "")} onClick={() => toggleRagu(q.id)}>{ragu[q.id] ? "✓ Ragu-ragu" : "Ragu-ragu"}</button>
+            {cur < qs.length - 1
+              ? <button className="btn pri" onClick={() => setCur(cur + 1)}>Berikutnya →</button>
+              : <button className="btn pri" onClick={() => setConfirmSubmit(true)}>Selesai ✓</button>}
           </div>
-        </div>
-        <div className="card">
-          <div className="nav">{qs.map((x, i) => <button key={x.id} className={(answers[x.id] !== undefined ? "done " : "") + (i === cur ? "cur" : "")} onClick={() => setCur(i)}>{i + 1}</button>)}</div>
-          <div style={{ marginTop: 12 }}><button className="bad" onClick={() => setConfirmSubmit(true)}>Kumpulkan ujian</button></div>
-        </div>
-      </main>
+        </section>
+        <aside className="card side">
+          <h3>Navigasi soal</h3>
+          <div className="nav">
+            {qs.map((x, i) => (
+              <button key={x.id} className={(ragu[x.id] ? "ragu " : answers[x.id] !== undefined ? "done " : "") + (i === cur ? "cur" : "")} onClick={() => setCur(i)}>{i + 1}</button>
+            ))}
+          </div>
+          <div className="legend">
+            <span><i style={{ background: "var(--pri)", borderColor: "var(--pri)" }} />Dijawab</span>
+            <span><i style={{ background: "var(--warn)", borderColor: "var(--warn)" }} />Ragu-ragu</span>
+            <span><i />Belum</span>
+          </div>
+          <button className="btn bad block" style={{ marginTop: 18 }} onClick={() => setConfirmSubmit(true)}>Kumpulkan ujian</button>
+        </aside>
+      </div>
       {fsOut && (
-        <div className="overlay"><div className="box"><h2>Kamu keluar dari layar penuh</h2><p>Ini dicatat sebagai pelanggaran. Soal disembunyikan sampai kamu kembali ke layar penuh.</p><button className="pri" onClick={enterFs}>Kembali ke layar penuh</button></div></div>
+        <div className="overlay"><div className="modal">
+          <div className="big" style={{ background: "var(--bad-soft)" }}>⛶</div>
+          <h2>Kamu keluar dari layar penuh</h2>
+          <p className="muted">Ini dicatat sebagai pelanggaran. Soal disembunyikan sampai kamu kembali ke layar penuh.</p>
+          <button className="btn pri lg block" onClick={enterFs}>Kembali ke layar penuh</button>
+        </div></div>
       )}
       {confirmSubmit && (
-        <div className="overlay"><div className="box"><h2>Kumpulkan ujian?</h2>
-          <p>{qs.length - answered > 0 ? `Masih ada ${qs.length - answered} soal yang belum dijawab.` : "Semua soal sudah dijawab."} Setelah dikumpulkan, jawaban tidak bisa diubah.</p>
-          <div className="row"><button onClick={() => setConfirmSubmit(false)}>Batal</button><button className="pri" onClick={doSubmit}>Ya, kumpulkan</button></div></div></div>
+        <div className="overlay"><div className="modal">
+          <div className="big" style={{ background: "var(--pri-soft)" }}>📤</div>
+          <h2>Kumpulkan ujian?</h2>
+          <div className="info-grid">
+            <div><b style={{ color: "var(--pri)" }}>{answered}</b><span className="muted small">Dijawab</span></div>
+            <div><b style={{ color: "var(--warn)" }}>{raguCount}</b><span className="muted small">Ragu-ragu</span></div>
+            <div><b style={{ color: "var(--bad)" }}>{qs.length - answered}</b><span className="muted small">Kosong</span></div>
+          </div>
+          <p className="muted">Setelah dikumpulkan, jawaban tidak bisa diubah lagi.</p>
+          <div className="row"><button className="btn grow" onClick={() => setConfirmSubmit(false)}>Periksa lagi</button><button className="btn pri grow" onClick={doSubmit}>Ya, kumpulkan</button></div>
+        </div></div>
       )}
-      {toast && <div className="toast">{toast}</div>}
+      {toast && <div className="toast">⚠️ {toast}</div>}
     </div>
   );
 }
